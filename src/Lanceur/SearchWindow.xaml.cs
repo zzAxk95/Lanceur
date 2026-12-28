@@ -22,8 +22,15 @@ public partial class SearchWindow : Window
     /// <summary>Attente avant d'interroger l'index, pour ne pas le solliciter à chaque lettre d'une frappe rapide.</summary>
     private static readonly TimeSpan FileSearchDelay = TimeSpan.FromMilliseconds(80);
 
+    /// <summary>Relire les applications coûte près d'une seconde de processeur.</summary>
+    private static readonly TimeSpan AppsLifetime = TimeSpan.FromMinutes(10);
+
     private readonly ObservableCollection<ResultRow> _rows = [];
     private List<SearchResult> _apps = [];
+    private long _appsLoadedAt;
+
+    /// <summary>Les applications ont été relues depuis l'ouverture de la barre.</summary>
+    private bool _areAppsFresh;
     private List<SearchResult> _files = [];
     private CancellationTokenSource _fileSearch = new();
     private readonly Glass _glass;
@@ -95,9 +102,10 @@ public partial class SearchWindow : Window
         Input.Focus();
         AnimateBar(opacity: 1, Vector2.One, Motion.Open, spring: true);
         _glass.Sweep();
+        _areAppsFresh = false;
         Motion.Animate(LensZoom, ScaleTransform.ScaleXProperty, 1, Motion.Open * 1.5, from: 0.5, spring: true);
         Motion.Animate(LensZoom, ScaleTransform.ScaleYProperty, 1, Motion.Open * 1.5, from: 0.5, spring: true);
-        ReloadApps();
+        if (Environment.TickCount64 - _appsLoadedAt > AppsLifetime.TotalMilliseconds) ReloadApps();
     }
 
     private void ShowOnMouseScreen()
@@ -160,6 +168,8 @@ public partial class SearchWindow : Window
 
     private async void ReloadApps()
     {
+        _areAppsFresh = true;
+        _appsLoadedAt = Environment.TickCount64;
         _apps = await AppSource.LoadAsync();
         ShowResults();
     }
@@ -173,6 +183,7 @@ public partial class SearchWindow : Window
         _isCopied = false;
         ShowError(null);
         ShowResults();
+        if (!_areAppsFresh && Query != "" && !_rows.Any(row => row.Result.Kind == ResultKind.Application)) ReloadApps(); // Peut-être une application tout juste installée.
         if (Query != "") await SearchFiles(Query, _fileSearch.Token);
     }
 

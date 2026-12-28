@@ -11,27 +11,33 @@ public static class FileSource
 
     private static List<SearchResult> Find(string query, int count)
     {
-        var files = ReadPaths(BuildSql(query)).Select(ToResult);
-        return Ranking.Best(query, files, int.MaxValue)
+        var words = Ranking.SplitWords(query);
+        var found = words.All(word => word.All(char.IsLetterOrDigit)) ? Keep(query, count, words.Select(StartsWord)) : [];
+        if (found.Count < count) found = Keep(query, count, words.Select(ContainsText));
+        return found.Select(file => file with { Icon = ShellIcon.Load(file.Target) }).ToList();
+    }
+
+    private static List<SearchResult> Keep(string query, int count, IEnumerable<string> nameFilters) =>
+        Ranking.Best(query, ReadPaths(BuildSql(nameFilters)).Select(ToResult), int.MaxValue)
             .Where(file => Path.Exists(file.Target)) // L'index peut contenir des fichiers tout juste supprimés : ils ne doivent pas prendre la place des autres.
             .Take(count)
-            .Select(file => file with { Icon = ShellIcon.Load(file.Target) })
             .ToList();
-    }
+
+    /// <summary>Début de mot : l'index y répond en un dixième de seconde.</summary>
+    private static string StartsWord(string word) => $"CONTAINS(System.FileName, '\"{word}*\"')";
+
+    /// <summary>N'importe où dans le nom : jusqu'à plusieurs secondes si beaucoup de fichiers correspondent, donc seulement quand le début de mot ne suffit pas.</summary>
+    private static string ContainsText(string word) => $"System.FileName LIKE '%{LikePattern.From(word)}%'";
 
     /// <summary>
     /// ItemUrl donne le vrai chemin, alors que ItemPathDisplay est traduit (C:\Utilisateurs) et ne s'ouvre pas.
     /// Les raccourcis .lnk sont exclus : ils doubleraient la liste des applications.
     /// </summary>
-    private static string BuildSql(string query)
-    {
-        var nameFilters = Ranking.SplitWords(query).Select(word => $"AND System.FileName LIKE '%{LikePattern.From(word)}%'");
-        return $"""
-            SELECT TOP 200 System.ItemUrl FROM SystemIndex
-            WHERE SCOPE='file:' AND System.ItemType <> '.lnk' {string.Join(' ', nameFilters)}
-            ORDER BY System.DateModified DESC
-            """;
-    }
+    private static string BuildSql(IEnumerable<string> nameFilters) => $"""
+        SELECT TOP 200 System.ItemUrl FROM SystemIndex
+        WHERE SCOPE='file:' AND System.ItemType <> '.lnk' AND {string.Join(" AND ", nameFilters)}
+        ORDER BY System.DateModified DESC
+        """;
 
     private static List<string> ReadPaths(string sql)
     {

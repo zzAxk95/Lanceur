@@ -1,5 +1,4 @@
 using System.IO;
-using Whisper.net;
 using Windows.Devices.Enumeration;
 using Windows.Media.Devices;
 
@@ -23,9 +22,6 @@ public static class Dictation
     // shortcut: ce modèle est trop lent sans carte graphique compatible Vulkan ; mettre ggml-small.bin sur un tel PC.
     private const string ModelFile = "ggml-large-v3-turbo-q8_0.bin";
 
-    /// <summary>La moitié des cœurs courants : une dictée ne doit pas figer un jeu en cours.</summary>
-    private const int Threads = 4;
-
     private static readonly TimeSpan SilenceBeforeEnd = TimeSpan.FromSeconds(4), PauseBetweenPhrases = TimeSpan.FromSeconds(0.8),
         LongestPhrase = TimeSpan.FromSeconds(20), NewSound = TimeSpan.FromSeconds(0.3), FirstWords = TimeSpan.FromSeconds(1), MicrophoneStall = TimeSpan.FromSeconds(3), LongestLoading = TimeSpan.FromSeconds(3);
 
@@ -36,34 +32,22 @@ public static class Dictation
     {
         using var microphone = new Microphone(); // Ouvert avant le chargement : on peut parler dès le clic.
         long start = Environment.TickCount64;
-        using var whisper = await Task.Run(() => LoadAsync(language, abandon), abandon);
+        using var whisper = await LoadAsync(language, abandon);
         if (Environment.TickCount64 - start > LongestLoading.TotalMilliseconds) microphone.Read(); // Trop long : l'attente ne doit pas passer pour un silence.
         ready();
-        if (!await TranscribeAsync(whisper, microphone.Read, language, heard, finish, abandon)) throw await NothingHeardAsync();
+        if (!await TranscribeAsync(whisper, microphone.Read, heard, finish, abandon)) throw await NothingHeardAsync();
     }
 
-    /// <summary>Environ une seconde. La toute première fois, la carte graphique prépare ses calculs : près de 20 s.</summary>
-    public static async Task<WhisperFactory> LoadAsync(DictationLanguage language, CancellationToken abandon)
+    public static Task<WhisperProcess> LoadAsync(DictationLanguage language, CancellationToken abandon)
     {
         string model = Path.Combine(AppContext.BaseDirectory, ModelFile);
         if (!File.Exists(model)) throw new DictationException($"Il manque le fichier {ModelFile} à côté de Lanceur.exe.");
-
-        var whisper = WhisperFactory.FromPath(model);
-        try
-        {
-            await RecognizeAsync(whisper, new float[Microphone.SampleRate * 2], language, abandon);
-            return whisper;
-        }
-        catch
-        {
-            whisper.Dispose();
-            throw;
-        }
+        return WhisperProcess.StartAsync(language.Tag, model, abandon);
     }
 
     /// <param name="read">Rend le son arrivé depuis le dernier appel.</param>
     /// <returns>Faux si aucun mot n'a été entendu.</returns>
-    public static async Task<bool> TranscribeAsync(WhisperFactory whisper, Func<float[]> read, DictationLanguage language, Action<string> heard, Task finish, CancellationToken abandon)
+    public static async Task<bool> TranscribeAsync(WhisperProcess whisper, Func<float[]> read, Action<string> heard, Task finish, CancellationToken abandon)
     {
         var phrase = new Phrase();
         string finished = "";
@@ -87,7 +71,7 @@ public static class Dictation
             {
                 transcribed = phrase.Length;
                 float[] samples = phrase.ToSamples();
-                string text = Clean(await Task.Run(() => RecognizeAsync(whisper, samples, language, abandon), abandon));
+                string text = Clean(await whisper.RecognizeAsync(samples, abandon));
                 abandon.ThrowIfCancellationRequested();
                 string all = $"{finished} {text}".Trim();
                 if (all != "") heard(all);
@@ -101,20 +85,6 @@ public static class Dictation
             if (isOver) return finished != "";
             await Task.WhenAny(finish, Task.Delay(50, abandon));
         }
-    }
-
-    private static async Task<string> RecognizeAsync(WhisperFactory whisper, float[] samples, DictationLanguage language, CancellationToken abandon)
-    {
-        // Whisper analyse 30 s par défaut, même pour un mot : on réduit à la longueur du son, 50 pas par seconde plus une marge.
-        // Sous 768 pas, ce modèle se met à inventer ou à répéter des mots.
-        int context = Math.Clamp(samples.Length / (Microphone.SampleRate / 50) + 128, 768, 1500);
-        int tokens = 16 + samples.Length / Microphone.SampleRate * 15; // Bien plus que la parole la plus rapide : coupe court aux répétitions sans fin.
-        await using var processor = whisper.CreateBuilder().WithLanguage(language.Tag).WithThreads(Threads)
-            .WithNoContext().WithSingleSegment().WithAudioContextSize(context)
-            .WithTemperatureInc(0).WithMaxTokensPerSegment(tokens).Build();
-        string text = "";
-        await foreach (var segment in processor.ProcessAsync(samples, abandon)) text += segment.Text;
-        return text;
     }
 
     /// <summary>Whisper décrit les bruits entre crochets, et invente des génériques de sous-titres quand il n'entend pas de mots.</summary>
