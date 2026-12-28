@@ -42,16 +42,5 @@ public static class Settings
         set => Registry.SetValue(Key, "MoteurWeb", value.Name);
     }
 
-    /// <summary>Le français d'abord, comme l'interface. </summary>
-    public static DictationLanguage DictationLanguage
-    {
-        get
-        {
-            var all = Lanceur.DictationLanguage.All;
-            return all.FirstOrDefault(item => item.Tag == Read("LangueDictee")) ?? all[0];
-        }
-        set => Registry.SetValue(Key, "LangueDictee", value.Tag);
-    }
-
     private static string? Read(string name) => Registry.GetValue(Key, name, null) as string;
 }

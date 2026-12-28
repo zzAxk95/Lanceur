@@ -7,7 +7,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <StartupObject>Lanceur.Program</StartupObject>
     <ApplicationIcon>Lanceur.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Moins de mémoire : pas de ramasse-miettes en arrière-plan ni de profilage du code. -->
@@ -17,13 +16,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Whisper.net" Version="1.9.6" />
-    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
-    <PackageReference Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <EmbeddedResource Include="Ecoute.wav" LogicalName="Ecoute.wav" />
     <EmbeddedResource Include="Ouverture.wav" LogicalName="Ouverture.wav" />
   </ItemGroup>
 

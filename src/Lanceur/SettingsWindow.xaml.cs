@@ -22,8 +22,6 @@ public partial class SettingsWindow : Window
         Shortcuts.SelectedItem = hotKey.Shortcut;
         Engines.ItemsSource = WebEngine.All;
         Engines.SelectedItem = Settings.WebEngine;
-        Languages.ItemsSource = DictationLanguage.All;
-        Languages.SelectedItem = Settings.DictationLanguage;
         ShowShortcutState();
         hotKey.Changed += ShowShortcutState;
 
@@ -72,11 +70,6 @@ public partial class SettingsWindow : Window
     private void OnEngineChanged(object sender, SelectionChangedEventArgs e)
     {
         if (IsLoaded && Engines.SelectedItem is WebEngine engine) Settings.WebEngine = engine;
-    }
-
-    private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (IsLoaded && Languages.SelectedItem is DictationLanguage language) Settings.DictationLanguage = language;
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)

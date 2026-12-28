@@ -81,35 +81,6 @@
                     <ScaleTransform x:Name="LensZoom" />
                 </TextBlock.RenderTransform>
             </TextBlock>
-            <!-- Sans focus, pour que la frappe reste toujours dans la barre ; au clavier, c'est Ctrl+D. -->
-            <Button x:Name="Mic" DockPanel.Dock="Right" Width="36" Height="36" Margin="10,0,-8,0" Focusable="False" Cursor="Hand"
-                    Foreground="{DynamicResource SecondaryText}" ToolTip="Dicter (Ctrl+D)" AutomationProperties.Name="Dicter" Click="OnMicClick">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Grid Background="Transparent">
-                            <Ellipse x:Name="Hover" Fill="{DynamicResource Hover}" Visibility="Hidden" />
-                            <ContentPresenter />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Hover" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-                <Grid>
-                    <Ellipse x:Name="Wave1" Fill="{DynamicResource Accent}" Opacity="0" RenderTransformOrigin="0.5,0.5">
-                        <Ellipse.RenderTransform><ScaleTransform x:Name="Wave1Zoom" /></Ellipse.RenderTransform>
-                    </Ellipse>
-                    <Ellipse x:Name="Wave2" Fill="{DynamicResource Accent}" Opacity="0" RenderTransformOrigin="0.5,0.5">
-                        <Ellipse.RenderTransform><ScaleTransform x:Name="Wave2Zoom" /></Ellipse.RenderTransform>
-                    </Ellipse>
-                    <Ellipse x:Name="MicDisc" Fill="{DynamicResource Accent}" Opacity="0" RenderTransformOrigin="0.5,0.5">
-                        <Ellipse.RenderTransform><ScaleTransform x:Name="MicDiscZoom" /></Ellipse.RenderTransform>
-                    </Ellipse>
-                    <TextBlock Text="&#xE720;" FontFamily="{StaticResource Symbols}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Grid>
-            </Button>
             <Grid VerticalAlignment="Center">
                 <TextBlock x:Name="Placeholder" Text="Rechercher" FontSize="22" Margin="2,0" FontFamily="Segoe UI Variable Display"
                            Foreground="{DynamicResource SecondaryText}" IsHitTestVisible="False" />
@@ -119,21 +90,13 @@
                          Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource Accent}"
                          AutomationProperties.Name="Rechercher"
                          TextChanged="OnTextChanged" PreviewKeyDown="OnKeyDown" />
-                <!-- Pendant la dictée, recouvre exactement le texte de Input, alors transparent, pour en animer les lettres. -->
-                <Canvas ClipToBounds="True" IsHitTestVisible="False">
-                    <TextBlock x:Name="Voice" FontSize="22" Margin="2,0" FontFamily="Segoe UI Variable Display">
-                        <TextBlock.RenderTransform>
-                            <TranslateTransform x:Name="VoiceScroll" />
-                        </TextBlock.RenderTransform>
-                    </TextBlock>
-                </Canvas>
             </Grid>
         </DockPanel>
 
         <StackPanel x:Name="Panel" Visibility="Collapsed">
             <Border Height="1" Margin="20,0" Background="{DynamicResource Separator}" />
             <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Error}" FontSize="13" Margin="22,10,22,0"
-                       TextWrapping="Wrap" Visibility="Collapsed" MouseLeftButtonUp="OnErrorClick" />
+                       TextWrapping="Wrap" Visibility="Collapsed" />
             <Grid x:Name="ResultArea" Margin="10,2,10,12" MaxHeight="500" ClipToBounds="True">
                 <Border x:Name="Highlight" Height="40" CornerRadius="12" VerticalAlignment="Top" Background="{DynamicResource Selection}">
                     <Border.RenderTransform>

@@ -96,11 +96,5 @@
         <TextBlock Text="Recherche web" />
         <TextBlock Style="{StaticResource Hint}" Text="Le moteur utilisé par la dernière ligne des résultats." />
         <ListBox x:Name="Engines" Style="{StaticResource Choices}" AutomationProperties.Name="Recherche web" SelectionChanged="OnEngineChanged" />
-
-        <Border Height="1" Margin="0,20" Background="{DynamicResource Separator}" />
-
-        <TextBlock Text="Dictée" />
-        <TextBlock Style="{StaticResource Hint}" Text="La langue que vous parlez au micro. Votre voix est transcrite sur ce PC." />
-        <ListBox x:Name="Languages" Style="{StaticResource Choices}" AutomationProperties.Name="Langue de la dictée" SelectionChanged="OnLanguageChanged" />
     </StackPanel>
 </Window>

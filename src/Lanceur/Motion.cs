@@ -30,9 +30,6 @@ public static class Motion
     /// <summary>Temps de lire « Copié » avant que la barre se ferme.</summary>
     public static readonly TimeSpan Confirm = TimeSpan.FromMilliseconds(350);
 
-    /// <summary>Une onde autour du micro, ou un tour de couleurs sur le bord du verre.</summary>
-    public static readonly TimeSpan Wave = TimeSpan.FromMilliseconds(1600), Glow = TimeSpan.FromSeconds(4);
-
     /// <summary>Décalage entre deux lignes qui apparaissent ensemble.</summary>
     public static readonly TimeSpan Cascade = TimeSpan.FromMilliseconds(22);
 
@@ -56,18 +53,6 @@ public static class Motion
 
     public static void Animate(SolidColorBrush target, Color to, TimeSpan duration) =>
         target.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(to, Of(duration)));
-
-    /// <summary>Recommence jusqu'à la prochaine animation de la même propriété. Sans effet si Windows a désactivé les animations.</summary>
-    public static void Loop(IAnimatable target, DependencyProperty property, double from, double to, TimeSpan duration, TimeSpan delay = default)
-    {
-        if (!SystemParameters.ClientAreaAnimation) return;
-        target.BeginAnimation(property, new DoubleAnimation(from, to, duration)
-        {
-            BeginTime = delay,
-            RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-        });
-    }
 
     public static void Animate(RectangleGeometry target, Rect to, TimeSpan duration)
     {

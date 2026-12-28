@@ -40,16 +40,9 @@ public partial class SearchWindow : Window
     /// <summary>« Copié » est affiché : la barre va se fermer, sauf si la frappe reprend.</summary>
     private bool _isCopied;
 
-    /// <summary>Dictée en cours. L'annuler l'abandonne ; <see cref="_finishDictation"/> la termine en gardant les derniers mots.</summary>
-    private CancellationTokenSource? _dictation;
-    private TaskCompletionSource _finishDictation = new();
-
-    /// <summary>Un souffle qui se pose sur deux notes, à l'ouverture de la barre ; deux notes montantes, au début de l'écoute.</summary>
-    private readonly System.Media.SoundPlayer _openingSound = LoadSound("Ouverture.wav"), _listeningSound = LoadSound("Ecoute.wav");
-    private bool _isWritingVoice;
-
-    /// <summary>Page des Paramètres Windows qui règle l'erreur affichée.</summary>
-    private string? _errorSettingsPage;
+    /// <summary>Un souffle qui se pose sur deux notes, à l'ouverture de la barre.</summary>
+    private readonly System.Media.SoundPlayer _openingSound =
+        new(typeof(SearchWindow).Assembly.GetManifestResourceStream("Ouverture.wav"));
 
     public SearchWindow()
     {
@@ -62,8 +55,6 @@ public partial class SearchWindow : Window
             radius: (float)Reveal.RadiusY);
         new WindowInteropHelper(this).Owner = _glass.WindowHandle; // Une fenêtre reste toujours au-dessus de sa propriétaire.
     }
-
-    private static System.Media.SoundPlayer LoadSound(string name) => new(typeof(SearchWindow).Assembly.GetManifestResourceStream(name));
 
     private string Query => Input.Text.Trim();
 
@@ -122,7 +113,6 @@ public partial class SearchWindow : Window
     {
         if (!_isOpen) return;
         _isOpen = false;
-        AbandonDictation();
         AnimateBar(opacity: 0, zoom ?? ClosedZoom, Motion.Close, completed: () => { if (!_isOpen) HideNow(); });
     }
 
@@ -178,7 +168,6 @@ public partial class SearchWindow : Window
     {
         _fileSearch.Cancel();
         _fileSearch = new CancellationTokenSource();
-        if (!_isWritingVoice) AbandonDictation(); // La frappe reprend la main sur la voix.
         _userMovedSelection = false;
         _isCopied = false;
         ShowError(null);
@@ -256,139 +245,10 @@ public partial class SearchWindow : Window
         ShowResults();
     }
 
-    private void ShowError(string? message, string? settingsPage = null)
+    private void ShowError(string? message)
     {
-        _errorSettingsPage = settingsPage;
-        ErrorText.Cursor = settingsPage is null ? null : Cursors.Hand;
         ErrorText.Text = message;
         ErrorText.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    // --- Dictée ---
-
-    private async void ToggleDictation()
-    {
-        if (_dictation is not null)
-        {
-            _finishDictation.TrySetResult();
-            return;
-        }
-
-        var dictation = _dictation = new CancellationTokenSource();
-        _finishDictation = new TaskCompletionSource();
-        string before = Query;
-        ShowError(null);
-        ShowResults();
-        ShowListening();
-        _listeningSound.Play();
-        try
-        {
-            await Dictation.ListenAsync(Settings.DictationLanguage, () => Placeholder.Text = "Parlez, j'écoute…",
-                heard => WriteVoice($"{before} {heard}"), _finishDictation.Task, dictation.Token);
-        }
-        catch (Exception error)
-        {
-            if (dictation.IsCancellationRequested) return;
-            ShowError(error is DictationException ? error.Message : $"Dictée impossible : {error.Message}", (error as DictationException)?.SettingsPage);
-            ShowResults();
-        }
-
-        if (dictation.IsCancellationRequested) return;
-        dictation.Cancel(); // Un texte arrivé en retard n'écrase pas la suite.
-        _dictation = null;
-        ShowIdleMic();
-        await Task.Delay(Motion.Resize * 2); // Laisse les dernières lettres se poser.
-        if (_dictation is null) HideVoice();
-    }
-
-    /// <summary>Le texte affiché reste ; ce qui n'est pas encore transcrit est perdu.</summary>
-    private void AbandonDictation()
-    {
-        HideVoice();
-        if (_dictation is null) return;
-        _dictation.Cancel();
-        _dictation = null;
-        ShowIdleMic();
-    }
-
-    private void WriteVoice(string heard)
-    {
-        string text = Dictation.ToQuery(heard, Input.MaxLength);
-        if (text == Input.Text) return;
-
-        if (Voice.Text == "") Voice.Text = Input.Text; // Le texte déjà tapé ne s'anime pas.
-        Input.Foreground = Brushes.Transparent;
-        VoiceText.Show(Voice, text, ((SolidColorBrush)Resources["Accent"]).Color, (SolidColorBrush)Resources["Text"]);
-
-        _isWritingVoice = true;
-        Input.Text = text;
-        _isWritingVoice = false;
-        Input.CaretIndex = text.Length;
-        Input.UpdateLayout();
-        Input.ScrollToHorizontalOffset(Input.ExtentWidth); // Garde les derniers mots visibles.
-        Input.UpdateLayout();
-        VoiceScroll.X = -Input.HorizontalOffset;
-        PopMic(from: 1.18);
-    }
-
-    private void HideVoice()
-    {
-        VoiceText.Clear(Voice);
-        Input.SetResourceReference(ForegroundProperty, "Text");
-    }
-
-    private void ShowListening()
-    {
-        Placeholder.Text = "Un instant…";
-        Mic.Foreground = Brushes.White;
-        Voice.SetResourceReference(TextBlock.ForegroundProperty, "Text");
-        Motion.Animate(MicDisc, OpacityProperty, 1, Motion.Select);
-        PopMic(from: 0.5);
-        StartWave(Wave1, Wave1Zoom, TimeSpan.Zero);
-        StartWave(Wave2, Wave2Zoom, Motion.Wave / 2);
-        _glass.StartGlow();
-    }
-
-    private void ShowIdleMic()
-    {
-        Placeholder.Text = "Rechercher";
-        Mic.SetResourceReference(ForegroundProperty, "SecondaryText");
-        Motion.Animate(MicDisc, OpacityProperty, 0, Motion.Select);
-        FadeWave(Wave1, Wave1Zoom);
-        FadeWave(Wave2, Wave2Zoom);
-        _glass.StopGlow(WindowStyling.IsLightTheme);
-    }
-
-    private void PopMic(double from)
-    {
-        Motion.Animate(MicDiscZoom, ScaleTransform.ScaleXProperty, 1, Motion.Open, from, spring: true);
-        Motion.Animate(MicDiscZoom, ScaleTransform.ScaleYProperty, 1, Motion.Open, from, spring: true);
-    }
-
-    private static void StartWave(UIElement wave, ScaleTransform zoom, TimeSpan delay)
-    {
-        Motion.Loop(wave, OpacityProperty, 0.45, 0, Motion.Wave, delay);
-        Motion.Loop(zoom, ScaleTransform.ScaleXProperty, 1, 1.55, Motion.Wave, delay);
-        Motion.Loop(zoom, ScaleTransform.ScaleYProperty, 1, 1.55, Motion.Wave, delay);
-    }
-
-    /// <summary>L'onde finit de s'élargir en s'effaçant, avec le disque du micro.</summary>
-    private static void FadeWave(UIElement wave, ScaleTransform zoom)
-    {
-        Motion.Animate(wave, OpacityProperty, 0, Motion.Select);
-        Motion.Animate(zoom, ScaleTransform.ScaleXProperty, 1.55, Motion.Select);
-        Motion.Animate(zoom, ScaleTransform.ScaleYProperty, 1.55, Motion.Select);
-    }
-
-    private void OnMicClick(object sender, RoutedEventArgs e) => ToggleDictation();
-
-    private void OnErrorClick(object sender, MouseButtonEventArgs e) => OpenErrorSettings();
-
-    private void OpenErrorSettings()
-    {
-        if (_errorSettingsPage is not string page) return;
-        CloseBar();
-        Launcher.OpenWithWindows(page);
     }
 
     // --- Animations ---
@@ -467,9 +327,7 @@ public partial class SearchWindow : Window
             case Key.Down: MoveSelection(1); break;
             case Key.Up: MoveSelection(-1); break;
             case Key.Enter when Keyboard.Modifiers == ModifierKeys.Control: ShowSelectionInFolder(); break;
-            case Key.Enter when _errorSettingsPage is not null: OpenErrorSettings(); break;
             case Key.Enter: OpenSelection(); break;
-            case Key.D when Keyboard.Modifiers == ModifierKeys.Control && !e.IsRepeat: ToggleDictation(); break;
             case Key.Escape: CloseBar(); break;
             default: e.Handled = false; break;
         }
@@ -512,7 +370,6 @@ public partial class SearchWindow : Window
 
     private async void CopyCalculation(ResultRow row)
     {
-        AbandonDictation();
         Launcher.Open(row.Result);
         _isCopied = true;
         row.Show(row.Result with { Subtitle = "Copié" }, row.Header);

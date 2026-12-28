@@ -16,17 +16,13 @@ namespace Lanceur;
 /// </summary>
 public sealed class Glass
 {
-    private const float RimThickness = 2, GlowThickness = 5;
+    private const float RimThickness = 2;
 
     /// <summary>D'un bord à l'autre du reflet qui traverse le verre, légèrement penché.</summary>
     private static readonly Vector2 SweepBand = new(190, 60);
 
     /// <summary>Traits superposés, du plus large au plus fin : la lumière se concentre vers le bord, comme sur un verre épais.</summary>
     private static readonly float[] BevelThickness = [30, 27, 24, 21, 18, 15, 12, 9, 6, 3];
-
-    /// <summary>Couleurs qui tournent sur le bord pendant la dictée.</summary>
-    private static readonly Color[] GlowColors =
-        [Color.FromArgb(255, 10, 132, 255), Color.FromArgb(255, 175, 82, 222), Color.FromArgb(255, 255, 85, 130)];
 
     private static nint _dispatcherQueue;
 
@@ -38,7 +34,6 @@ public sealed class Glass
     private readonly CompositionRoundedRectangleGeometry _shape;
     private readonly CompositionColorBrush _tint;
     private readonly CompositionColorGradientStop _rimTop, _rimMiddle, _rimBottom;
-    private CompositionSpriteShape? _rim;
     private readonly CompositionColorBrush _bevel;
     private readonly CompositionLinearGradientBrush _sweepOnGlass, _sweepOnRim;
     private readonly float _sweepFrom, _sweepTo;
@@ -96,13 +91,11 @@ public sealed class Glass
     public void SetTheme(bool isLight)
     {
         _tint.Color = isLight ? Color.FromArgb(212, 246, 246, 250) : Color.FromArgb(140, 30, 30, 34);
-        (_rimTop.Color, _rimMiddle.Color, _rimBottom.Color) = RimColors(isLight);
+        (_rimTop.Color, _rimMiddle.Color, _rimBottom.Color) =
+            (White(isLight ? 1 : 0.75), White(isLight ? 0.45 : 0.14), White(isLight ? 0.85 : 0.50));
         _bevel.Color = White(isLight ? 0.075 : 0.02);
         _shadow.Opacity = isLight ? 0.30f : 0.50f;
     }
-
-    private static (Color Top, Color Middle, Color Bottom) RimColors(bool isLight) =>
-        (White(isLight ? 1 : 0.75), White(isLight ? 0.45 : 0.14), White(isLight ? 0.85 : 0.50));
 
     /// <summary>Un reflet traverse le verre, plus vif sur le bord.</summary>
     public void Sweep()
@@ -115,55 +108,6 @@ public sealed class Glass
             animation.Duration = Motion.Of(Motion.Sweep);
             brush.StartAnimation(nameof(brush.Offset), animation);
         }
-    }
-
-    /// <summary>Le bord s'illumine pendant la dictée.</summary>
-    public void StartGlow()
-    {
-        CompositionColorGradientStop[] stops = [_rimTop, _rimMiddle, _rimBottom];
-        for (int i = 0; i < stops.Length; i++)
-        {
-            if (!System.Windows.SystemParameters.ClientAreaAnimation)
-            {
-                stops[i].Color = GlowColors[i];
-                continue;
-            }
-            var turn = _compositor.CreateColorKeyFrameAnimation();
-            for (int step = 0; step <= GlowColors.Length; step++)
-            {
-                turn.InsertKeyFrame((float)step / GlowColors.Length, GlowColors[(i + step) % GlowColors.Length]);
-            }
-            turn.Duration = Motion.Glow;
-            turn.IterationBehavior = AnimationIterationBehavior.Forever;
-            stops[i].StartAnimation("Color", turn);
-        }
-        AnimateRim(GlowThickness);
-    }
-
-    public void StopGlow(bool isLight)
-    {
-        var (top, middle, bottom) = RimColors(isLight);
-        FadeRim(_rimTop, top);
-        FadeRim(_rimMiddle, middle);
-        FadeRim(_rimBottom, bottom);
-        AnimateRim(RimThickness);
-    }
-
-    /// <summary>Remplace la ronde des couleurs, en partant de la couleur en cours.</summary>
-    private void FadeRim(CompositionColorGradientStop stop, Color to)
-    {
-        var animation = _compositor.CreateColorKeyFrameAnimation();
-        animation.InsertKeyFrame(1, to, _curve);
-        animation.Duration = Motion.Of(Motion.Resize);
-        stop.StartAnimation("Color", animation);
-    }
-
-    private void AnimateRim(float thickness)
-    {
-        var animation = _compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(1, thickness, _curve);
-        animation.Duration = Motion.Of(Motion.Resize);
-        _rim!.StartAnimation(nameof(_rim.StrokeThickness), animation);
     }
 
     public void AnimateSize(Vector2 size, TimeSpan duration)
@@ -248,7 +192,7 @@ public sealed class Glass
         var sweep = _compositor.CreateSpriteShape(_shape);
         sweep.FillBrush = _sweepOnGlass;
         light.Shapes.Add(sweep);
-        light.Shapes.Add(_rim = CreateStroke(brush, RimThickness));
+        light.Shapes.Add(CreateStroke(brush, RimThickness));
         light.Shapes.Add(CreateStroke(_sweepOnRim, RimThickness * 1.5f));
         return light;
     }
